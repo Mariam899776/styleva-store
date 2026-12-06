@@ -13,6 +13,7 @@ const db = createClient(SUPABASE_URL, SERVICE_KEY || ANON_KEY, {
 const app = express()
 app.disable('x-powered-by')
 app.use(cors())
+app.use('/api/admin/uploads', express.json({ limit: '6mb' }))
 app.use(express.json({ limit: '200kb' }))
 
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
@@ -391,19 +392,39 @@ app.post('/api/newsletter', asyncRoute(async (req, res) => {
 // ---------------------------------------------------------------------------
 app.get('/api/admin/summary', asyncRoute(async (req, res) => {
   await requireAdmin(req)
-  const [orders, products, customers, lowStock] = await Promise.all([
+  const since = new Date(Date.now() - 13 * 86400000).toISOString()
+  const [orders, products, customers, lowStock, recent, top] = await Promise.all([
     db.from('orders').select('id, total, status, created_at'),
-    db.from('products').select('id, name, slug', { count: 'exact' }),
+    db.from('products').select('id', { count: 'exact' }),
     db.from('profiles').select('id', { count: 'exact' }),
-    db.from('product_variants').select('id, sku, stock').lte('stock', 2).order('stock').limit(20)
+    db.from('product_variants').select('id, sku, stock, size, color, products(name, slug)').lte('stock', 2).order('stock').limit(12),
+    db.from('orders').select('id, order_number, email, total, status, created_at').order('created_at', { ascending: false }).limit(6),
+    db.from('products').select('name, slug, sold_count, price').order('sold_count', { ascending: false }).limit(5)
   ])
-  const revenue = (orders.data || []).reduce((sum, o) => sum + Number(o.total), 0)
+  const all = orders.data || []
+  const revenue = all.reduce((sum, o) => sum + Number(o.total), 0)
+  const paid = all.filter((o) => o.status !== 'cancelled')
+  const revenueNet = paid.reduce((sum, o) => sum + Number(o.total), 0)
+  const days = []
+  for (let i = 13; i >= 0; i -= 1) {
+    const d = new Date(Date.now() - i * 86400000)
+    const key = d.toISOString().slice(0, 10)
+    const dayOrders = all.filter((o) => String(o.created_at).slice(0, 10) === key)
+    days.push({ date: key, orders: dayOrders.length, revenue: round(dayOrders.reduce((s2, o) => s2 + Number(o.total), 0)) })
+  }
+  const statusCounts = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map((status) => ({ status, count: all.filter((o) => o.status === status).length }))
   res.json({
-    orders: orders.data?.length || 0,
-    revenue: round(revenue),
+    orders: all.length,
+    revenue: round(revenueNet),
+    revenue_all: round(revenue),
     products: products.count || 0,
     customers: customers.count || 0,
-    low_stock: lowStock.data || []
+    low_stock: lowStock.data || [],
+    recent_orders: recent.data || [],
+    top_products: top.data || [],
+    series: days,
+    status_counts: statusCounts,
+    since
   })
 }))
 
@@ -419,7 +440,7 @@ app.patch('/api/admin/orders/:id/status', asyncRoute(async (req, res) => {
 
 app.post('/api/admin/products', asyncRoute(async (req, res) => {
   await requireAdmin(req)
-  const { name, category_id, price, description, compare_at_price: compareAt } = req.body || {}
+  const { name, category_id, price, description, compare_at_price: compareAt, images, variants } = req.body || {}
   if (!name || !category_id || !(Number(price) > 0)) throw httpError(400, 'Name, category and a price above zero are required.')
   const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
   const { data, error } = await db.from('products').insert({
@@ -427,7 +448,120 @@ app.post('/api/admin/products', asyncRoute(async (req, res) => {
     price: Number(price), compare_at_price: compareAt ? Number(compareAt) : null
   }).select('id, slug, name').maybeSingle()
   if (error) throw httpError(500, error.message)
+  const urls = Array.isArray(images) ? images.map((u) => String(u)).filter(Boolean).slice(0, 8) : []
+  if (urls.length) {
+    const { error: imgError } = await db.from('product_images').insert(urls.map((url, position) => ({ product_id: data.id, url, position })))
+    if (imgError) throw httpError(500, imgError.message)
+  }
+  const rows = Array.isArray(variants) ? variants.filter((v) => v && v.size && v.color).slice(0, 60) : []
+  const clean = rows.length ? rows : [{ size: 'One size', color: 'Natural', stock: 10 }]
+  const { error: varError } = await db.from('product_variants').insert(clean.map((v, i) => ({
+    product_id: data.id,
+    size: String(v.size).slice(0, 20),
+    color: String(v.color).slice(0, 30),
+    stock: Math.max(parseInt(v.stock, 10) || 0, 0),
+    sku: `${slug.slice(0, 12)}-${i + 1}`.toUpperCase()
+  })))
+  if (varError) throw httpError(500, varError.message)
   res.status(201).json({ product: data })
+}))
+
+// ---------------------------------------------------------------------------
+// Admin: session probe, catalogue management, image uploads
+// ---------------------------------------------------------------------------
+app.get('/api/admin/me', asyncRoute(async (req, res) => {
+  const user = await requireAdmin(req)
+  res.json({ admin: true, user: { id: user.id, email: user.email } })
+}))
+
+app.get('/api/admin/products', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { q = '', status = 'all', page = '1', per_page = '20' } = req.query
+  const limit = Math.min(Math.max(parseInt(per_page, 10) || 20, 1), 50)
+  const currentPage = Math.max(parseInt(page, 10) || 1, 1)
+  let query = db.from('products').select(PRODUCT_SELECT, { count: 'exact' }).order('created_at', { ascending: false })
+  if (q) query = query.ilike('name', `%${String(q).trim()}%`)
+  if (status === 'active') query = query.eq('is_active', true)
+  if (status === 'hidden') query = query.eq('is_active', false)
+  const start = (currentPage - 1) * limit
+  const { data, error, count } = await query.range(start, start + limit - 1)
+  if (error) throw httpError(500, error.message)
+  const products = (data || []).map((p) => ({
+    ...card(p),
+    is_active: p.is_active,
+    description: p.description || '',
+    category_id: p.category_id,
+    variant_count: (p.product_variants || []).length,
+    stock_total: (p.product_variants || []).reduce((sum, v) => sum + Number(v.stock || 0), 0)
+  }))
+  res.json({ products, total: count || 0, page: currentPage, per_page: limit, page_count: Math.max(Math.ceil((count || 0) / limit), 1) })
+}))
+
+app.patch('/api/admin/products/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const body = req.body || {}
+  const patch = {}
+  if (body.name !== undefined) {
+    const name = String(body.name).trim()
+    if (!name) throw httpError(400, 'A product name is required.')
+    patch.name = name
+    patch.slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+  }
+  if (body.category_id !== undefined) patch.category_id = body.category_id
+  if (body.price !== undefined) {
+    const price = Number(body.price)
+    if (!(price > 0)) throw httpError(400, 'The price must be above zero.')
+    patch.price = price
+  }
+  if (body.compare_at_price !== undefined) patch.compare_at_price = body.compare_at_price ? Number(body.compare_at_price) : null
+  if (body.description !== undefined) patch.description = String(body.description).slice(0, 4000)
+  if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active)
+  if (body.is_featured !== undefined) patch.is_featured = Boolean(body.is_featured)
+  if (body.is_new !== undefined) patch.is_new = Boolean(body.is_new)
+  if (!Object.keys(patch).length && !Array.isArray(body.images)) throw httpError(400, 'Nothing to update.')
+  const { data, error } = await db.from('products').update(patch).eq('id', req.params.id).select('id, slug, name').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  if (!data) throw httpError(404, 'Product not found.')
+  if (Array.isArray(body.images)) {
+    const urls = body.images.map((u) => String(u)).filter(Boolean).slice(0, 8)
+    await db.from('product_images').delete().eq('product_id', data.id)
+    if (urls.length) {
+      const rows = urls.map((url, position) => ({ product_id: data.id, url, position }))
+      const { error: imgError } = await db.from('product_images').insert(rows)
+      if (imgError) throw httpError(500, imgError.message)
+    }
+  }
+  res.json({ product: data })
+}))
+
+app.delete('/api/admin/products/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { error } = await db.from('products').delete().eq('id', req.params.id)
+  if (error) {
+    const hidden = await db.from('products').update({ is_active: false }).eq('id', req.params.id).select('id').maybeSingle()
+    if (hidden.error) throw httpError(500, hidden.error.message)
+    return res.json({ archived: true, message: 'This product has orders against it, so it was hidden from the store instead of deleted.' })
+  }
+  res.json({ deleted: true })
+}))
+
+app.post('/api/admin/uploads', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { data: dataUrl, filename } = req.body || {}
+  if (!dataUrl || typeof dataUrl !== 'string') throw httpError(400, 'Choose an image to upload.')
+  const match = /^data:(image\/(?:png|jpe?g|webp|avif));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim())
+  if (!match) throw httpError(400, 'Only PNG, JPG, WEBP or AVIF images are supported.')
+  const mime = match[1].toLowerCase()
+  const buffer = Buffer.from(match[2], 'base64')
+  if (!buffer.length) throw httpError(400, 'That image could not be read.')
+  if (buffer.length > 5 * 1024 * 1024) throw httpError(413, 'Images must be 5 MB or smaller.')
+  const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : mime.includes('avif') ? 'avif' : 'jpg'
+  const base = String(filename || 'image').toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 40) || 'image'
+  const path = `${base}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}.${ext}`
+  const { error } = await db.storage.from('product-images').upload(path, buffer, { contentType: mime, upsert: false })
+  if (error) throw httpError(500, error.message)
+  const { data: pub } = db.storage.from('product-images').getPublicUrl(path)
+  res.status(201).json({ url: pub.publicUrl, path })
 }))
 
 // ---------------------------------------------------------------------------

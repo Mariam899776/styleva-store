@@ -12,11 +12,18 @@ import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Account from './pages/Account'
 import NotFound from './pages/NotFound'
+import AdminLayout from './pages/admin/AdminLayout'
+import AdminOverview from './pages/admin/Overview'
+import AdminProducts from './pages/admin/Products'
 import { ProtectedRoute } from './components/ui'
 
 export default function App() {
   return (
     <Routes>
+      <Route path="admin" element={<AdminLayout />}>
+        <Route index element={<AdminOverview />} />
+        <Route path="products" element={<AdminProducts />} />
+      </Route>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="shop" element={<Shop />} />
