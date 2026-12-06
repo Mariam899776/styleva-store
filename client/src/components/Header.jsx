@@ -113,7 +113,7 @@ export default function Header() {
   return (
     <>
       <div className="bg-ink text-white">
-        <div className="overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_18px,black_calc(100%-18px),transparent)] [-webkit-mask-image:linear-gradient(to_right,transparent,black_18px,black_calc(100%-18px),transparent)]">
+        <div className="overflow-hidden [mask-image:linear-gradient(to_right,transparent_0,black_7%,black_93%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0,black_7%,black_93%,transparent_100%)]">
           <div className="flex w-max animate-marquee gap-10 whitespace-nowrap py-2.5 text-[10px] uppercase tracking-[0.26em]">
             {Array.from({ length: 2 }).map((_, block) => (
               <div key={block} className="flex gap-10">
