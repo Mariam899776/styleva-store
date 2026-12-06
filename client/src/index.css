@@ -49,3 +49,6 @@
   * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
   .reveal { opacity: 1; transform: none; }
 }
+
+@keyframes tickIn { from { opacity: 0; transform: translateY(55%); } to { opacity: 1; transform: none; } }
+.animate-tick { animation: tickIn 0.55s ease-out; }

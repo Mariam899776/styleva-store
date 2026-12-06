@@ -82,6 +82,8 @@ function SearchPanel({ open, onClose }) {
   )
 }
 
+const TICKER = ['Free shipping over $120', '30-day easy returns', 'New season drop, up to 40% off', 'Cash on delivery available']
+
 export default function Header() {
   const { categories } = useCategories()
   const { count, openDrawer } = useCart()
@@ -91,9 +93,14 @@ export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [openGroup, setOpenGroup] = useState(null)
   const [scrolled, setScrolled] = useState(false)
+  const [tickIndex, setTickIndex] = useState(0)
   const location = useLocation()
 
   useEffect(() => { setMenuOpen(false); setSearchOpen(false) }, [location.pathname, location.search])
+  useEffect(() => {
+    const id = setInterval(() => setTickIndex((i) => (i + 1) % TICKER.length), 4200)
+    return () => clearInterval(id)
+  }, [])
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
     onScroll()
@@ -113,17 +120,10 @@ export default function Header() {
   return (
     <>
       <div className="bg-ink text-white">
-        <div className="overflow-hidden [mask-image:linear-gradient(to_right,transparent_0,black_7%,black_93%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0,black_7%,black_93%,transparent_100%)]">
-          <div className="flex w-max animate-marquee gap-10 whitespace-nowrap py-2.5 text-[10px] uppercase tracking-[0.26em]">
-            {Array.from({ length: 2 }).map((_, block) => (
-              <div key={block} className="flex gap-10">
-                <span>Free shipping over $120</span><span className="text-blush">✦</span>
-                <span>30-day easy returns</span><span className="text-blush">✦</span>
-                <span>New season drop — up to 40% off</span><span className="text-blush">✦</span>
-                <span>Cash on delivery available</span><span className="text-blush">✦</span>
-              </div>
-            ))}
-          </div>
+        <div className="container-x flex h-9 items-center justify-center overflow-hidden">
+          <p key={tickIndex} className="animate-tick text-center text-[10px] uppercase leading-none tracking-[0.24em] text-white/90">
+            {TICKER[tickIndex]}
+          </p>
         </div>
       </div>
 
