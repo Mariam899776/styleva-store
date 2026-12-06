@@ -4,6 +4,7 @@ import { useWishlist } from '../context/WishlistContext'
 import { useCart } from '../context/CartContext'
 import { useToast } from '../context/ToastContext'
 import { useState } from 'react'
+import { HeartIcon } from './icons'
 
 export default function ProductCard({ product, index = 0 }) {
   const { has, toggle } = useWishlist()
@@ -60,7 +61,7 @@ export default function ProductCard({ product, index = 0 }) {
             aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
             className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full bg-white/90 text-sm backdrop-blur transition hover:scale-105 ${saved ? 'text-blushdeep' : 'text-ink'}`}
           >
-            {saved ? '♥' : '♡'}
+            <HeartIcon className="h-4 w-4" filled={saved} />
           </button>
           <div className="absolute inset-x-3 bottom-3 translate-y-3 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
             <button type="button" onClick={quickAdd} disabled={quickBusy || !sizes.length} className="w-full rounded-full bg-white/95 py-2.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink backdrop-blur transition hover:bg-ink hover:text-white disabled:opacity-60">

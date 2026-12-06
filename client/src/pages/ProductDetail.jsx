@@ -9,6 +9,7 @@ import { useWishlist } from '../context/WishlistContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { useReveal } from '../lib/useReveal'
+import { HeartIcon } from '../components/icons'
 
 export default function ProductDetail() {
   const { slug } = useParams()
@@ -186,7 +187,7 @@ export default function ProductDetail() {
               aria-label="Save to wishlist"
               className={`grid h-12 w-12 place-items-center rounded-full border transition ${has(product.id) ? 'border-blush bg-blush/30 text-blushdeep' : 'border-ink/15 hover:border-ink'}`}
             >
-              {has(product.id) ? '♥' : '♡'}
+              <HeartIcon className="h-4 w-4" filled={has(product.id)} />
             </button>
           </div>
           <p className="mt-4 text-[11px] uppercase tracking-[0.14em] text-smoke">Free shipping over $120 · Cash on delivery · 30-day returns</p>

@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext'
 import { useWishlist } from '../context/WishlistContext'
 import { useCategories } from '../lib/useCategories'
 import { money } from '../lib/format'
+import { SearchIcon, HeartIcon, UserIcon, BagIcon, CloseIcon } from './icons'
 
 function SearchPanel({ open, onClose }) {
   const [term, setTerm] = useState('')
@@ -41,7 +42,7 @@ function SearchPanel({ open, onClose }) {
       <div className="relative mx-auto mt-0 w-full bg-cream px-5 pb-8 pt-6 shadow-soft sm:px-8">
         <div className="mx-auto max-w-3xl">
           <div className="flex items-center gap-3 border-b border-ink/15 pb-4">
-            <span className="text-lg text-smoke">⌕</span>
+            <SearchIcon className="h-5 w-5 shrink-0 text-smoke" />
             <input
               ref={inputRef}
               value={term}
@@ -112,7 +113,7 @@ export default function Header() {
   return (
     <>
       <div className="bg-ink text-white">
-        <div className="overflow-hidden">
+        <div className="overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_18px,black_calc(100%-18px),transparent)] [-webkit-mask-image:linear-gradient(to_right,transparent,black_18px,black_calc(100%-18px),transparent)]">
           <div className="flex w-max animate-marquee gap-10 whitespace-nowrap py-2.5 text-[10px] uppercase tracking-[0.26em]">
             {Array.from({ length: 2 }).map((_, block) => (
               <div key={block} className="flex gap-10">
@@ -163,19 +164,19 @@ export default function Header() {
             <NavLink to="/shop?sale=1" className="link-line text-[11px] font-medium uppercase tracking-[0.18em] text-blushdeep">Sale</NavLink>
           </nav>
 
-          <div className="flex items-center gap-1 sm:gap-2">
-            <button onClick={() => setSearchOpen(true)} aria-label="Search" className="grid h-10 w-10 place-items-center rounded-full transition hover:bg-mist">
-              <span className="text-base">⌕</span>
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+            <button onClick={() => setSearchOpen(true)} aria-label="Search" className="grid h-10 w-10 place-items-center rounded-full text-ink transition hover:bg-mist">
+              <SearchIcon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
             </button>
-            <Link to="/account/wishlist" aria-label="Wishlist" className="relative hidden h-10 w-10 place-items-center rounded-full transition hover:bg-mist sm:grid">
-              <span className="text-base">♡</span>
+            <Link to="/account/wishlist" aria-label="Wishlist" className="relative hidden h-10 w-10 place-items-center rounded-full text-ink transition hover:bg-mist sm:grid">
+              <HeartIcon className="h-5 w-5" />
               {wishlistIds.length > 0 && <span className="absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full bg-blush px-1 text-[9px] font-semibold">{wishlistIds.length}</span>}
             </Link>
-            <Link to={user ? '/account' : '/login'} aria-label="Account" className="grid h-10 w-10 place-items-center rounded-full transition hover:bg-mist">
-              <span className="text-base">☺</span>
+            <Link to={user ? '/account' : '/login'} aria-label="Account" className="grid h-10 w-10 place-items-center rounded-full text-ink transition hover:bg-mist">
+              <UserIcon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
             </Link>
-            <button onClick={openDrawer} aria-label="Open bag" className="relative grid h-10 w-10 place-items-center rounded-full transition hover:bg-mist">
-              <span className="text-base">▢</span>
+            <button onClick={openDrawer} aria-label="Open bag" className="relative grid h-10 w-10 place-items-center rounded-full text-ink transition hover:bg-mist">
+              <BagIcon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
               {count > 0 && <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[9px] font-semibold text-white">{count}</span>}
             </button>
           </div>
@@ -190,7 +191,7 @@ export default function Header() {
           <div className="relative h-full w-[86%] max-w-sm overflow-y-auto bg-cream p-6 shadow-soft">
             <div className="flex items-center justify-between">
               <span className="font-display text-xl tracking-[0.3em]">STYLEVA</span>
-              <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="grid h-9 w-9 place-items-center rounded-full border border-ink/10">✕</button>
+              <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="grid h-9 w-9 place-items-center rounded-full border border-ink/10 text-ink"><CloseIcon className="h-4 w-4" /></button>
             </div>
             <nav className="mt-8 space-y-1">
               {groups.map((group) => (
