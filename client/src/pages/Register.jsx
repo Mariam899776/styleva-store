@@ -13,6 +13,7 @@ export default function Register() {
   const [form, setForm] = useState({ fullName: '', email: '', password: '', confirm: '' })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
 
   const submit = async (e) => {
     e.preventDefault()
@@ -26,9 +27,14 @@ export default function Register() {
     if (Object.keys(next).length) return
     setBusy(true)
     try {
-      await signUp(form)
-      toast.success('Account created. Welcome to STYLEVA.')
-      navigate('/account', { replace: true })
+      const data = await signUp(form)
+      if (data?.session) {
+        toast.success('Account created. Welcome to STYLEVA.')
+        navigate('/account', { replace: true })
+      } else {
+        toast.success('Account created. Check your inbox to confirm your email, then sign in.')
+        navigate('/login', { replace: true })
+      }
     } catch (err) {
       toast.error(err.message || 'Could not create your account.')
     } finally { setBusy(false) }
@@ -48,8 +54,13 @@ export default function Register() {
         <form onSubmit={submit} className="mt-8 space-y-4">
           <Field label="Full name" error={errors.fullName}><input className="input" autoComplete="name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required /></Field>
           <Field label="Email" error={errors.email}><input type="email" className="input" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
-          <Field label="Password" error={errors.password} hint="At least 8 characters, letters and numbers."><input type="password" className="input" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></Field>
-          <Field label="Confirm password" error={errors.confirm}><input type="password" className="input" autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required /></Field>
+          <Field label="Password" error={errors.password} hint="At least 8 characters, letters and numbers.">
+            <div className="relative">
+              <input type={show ? 'text' : 'password'} name="password" className="input pr-16" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
+              <button type="button" onClick={() => setShow((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-semibold uppercase tracking-[0.18em] text-smoke transition hover:text-ink" aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+            </div>
+          </Field>
+          <Field label="Confirm password" error={errors.confirm}><input type={show ? 'text' : 'password'} name="confirm" className="input" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required /></Field>
           <button type="submit" disabled={busy} className="btn-dark w-full">{busy ? <Spinner className="h-4 w-4" /> : 'Create account'}</button>
           <p className="text-center text-xs text-smoke">Already have an account? <Link to="/login" className="underline underline-offset-4">Sign in</Link></p>
         </form>

@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 @layer base {
-  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 5.5rem; }
   body { @apply bg-cream text-ink font-sans antialiased; overflow-x: clip; }
   h1, h2, h3, h4 { @apply font-display; }
   ::selection { background: #F6C8D4; color: #0B0B0B; }
@@ -19,7 +19,10 @@
   .btn-blush { @apply btn bg-blush text-ink hover:bg-ink hover:text-white; }
   .btn-ghost { @apply btn border border-white/25 text-white hover:bg-white hover:text-ink; }
 
-  .input { @apply w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-sm text-ink outline-none transition placeholder:text-smoke/60 focus:border-ink focus:ring-2 focus:ring-blush/40; }
+  /* 16px on phones stops iOS Safari zooming the page on focus; scroll-margin keeps a
+     focused field clear of the sticky header when the keyboard scrolls it into view. */
+  .input { @apply w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-sm text-ink outline-none transition placeholder:text-smoke/60 focus:border-ink focus:ring-2 focus:ring-blush/40; scroll-margin-top: 6rem; font-size: 16px; }
+  @media (min-width: 640px) { .input { font-size: 0.875rem; } }
   .label { @apply mb-2 block text-[10px] font-semibold uppercase tracking-[0.18em] text-smoke; }
 
   .eyebrow { @apply text-[10px] font-semibold uppercase tracking-[0.28em] text-smoke; }
