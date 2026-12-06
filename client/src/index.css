@@ -4,7 +4,7 @@
 
 @layer base {
   html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
-  body { @apply bg-cream text-ink font-sans antialiased; }
+  body { @apply bg-cream text-ink font-sans antialiased; overflow-x: clip; }
   h1, h2, h3, h4 { @apply font-display; }
   ::selection { background: #F6C8D4; color: #0B0B0B; }
   :focus-visible { outline: 2px solid #E9A8BA; outline-offset: 2px; }
