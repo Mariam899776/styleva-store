@@ -6,9 +6,13 @@ import { Spinner } from '../../components/ui'
 
 const links = [
   { to: '/admin', label: 'Overview', end: true },
-  { to: '/admin/products', label: 'Products' }
+  { to: '/admin/orders', label: 'Orders' },
+  { to: '/admin/products', label: 'Products' },
+  { to: '/admin/inventory', label: 'Inventory' },
+  { to: '/admin/customers', label: 'Customers' },
+  { to: '/admin/reviews', label: 'Reviews' },
+  { to: '/admin/settings', label: 'Settings' }
 ]
-const soon = ['Orders', 'Customers', 'Inventory', 'Reviews', 'Settings']
 
 export default function AdminLayout() {
   const { session, loading } = useAuth()
@@ -70,9 +74,6 @@ export default function AdminLayout() {
             >
               {l.label}
             </NavLink>
-          ))}
-          {soon.map((label) => (
-            <span key={label} className="cursor-not-allowed rounded-xl px-4 py-2.5 text-[11px] uppercase tracking-[0.18em] text-ink/25" title="Next phase">{label}</span>
           ))}
         </nav>
         <div className="hidden px-6 pb-6 text-[11px] text-smoke lg:block">

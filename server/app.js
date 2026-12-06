@@ -48,6 +48,18 @@ async function requireAdmin(req) {
 
 const round = (n) => Math.round(Number(n) * 100) / 100
 
+const DEFAULT_SETTINGS = {
+  id: 1, store_name: 'STYLEVA', logo_url: null, currency: 'USD', shipping_fee: 9,
+  free_shipping_threshold: 120, cod_enabled: true, card_enabled: false,
+  announcement: 'Free shipping over $120', discount_percent: 0, support_email: ''
+}
+
+async function storeSettings() {
+  const { data, error } = await db.from('store_settings').select('*').eq('id', 1).maybeSingle()
+  if (error || !data) return { ...DEFAULT_SETTINGS }
+  return { ...DEFAULT_SETTINGS, ...data }
+}
+
 function card(product) {
   const images = (product.product_images || []).slice().sort((a, b) => a.position - b.position).map((i) => i.url)
   const variants = product.product_variants || []
@@ -274,7 +286,10 @@ async function priceItems(items) {
     })
   }
   subtotal = round(subtotal)
-  const shipping = subtotal >= 120 ? 0 : 9
+  const cfg = await storeSettings()
+  const threshold = Number(cfg.free_shipping_threshold) || 0
+  const fee = Number(cfg.shipping_fee) || 0
+  const shipping = threshold > 0 && subtotal >= threshold ? 0 : fee
   return { lines, subtotal, shipping, total: round(subtotal + shipping) }
 }
 
@@ -432,9 +447,18 @@ app.patch('/api/admin/orders/:id/status', asyncRoute(async (req, res) => {
   await requireAdmin(req)
   const status = String(req.body?.status || '')
   if (!['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].includes(status)) throw httpError(400, 'Unknown status.')
+  const { data: before } = await db.from('orders').select('id, status').eq('id', req.params.id).maybeSingle()
+  if (!before) throw httpError(404, 'Order not found.')
   const { data, error } = await db.from('orders').update({ status }).eq('id', req.params.id).select('id, order_number, status').maybeSingle()
   if (error) throw httpError(500, error.message)
-  if (!data) throw httpError(404, 'Order not found.')
+  if (status === 'cancelled' && before.status !== 'cancelled') {
+    const { data: items } = await db.from('order_items').select('variant_id, quantity').eq('order_id', req.params.id)
+    for (const item of items || []) {
+      if (!item.variant_id) continue
+      const { data: variant } = await db.from('product_variants').select('stock').eq('id', item.variant_id).maybeSingle()
+      if (variant) await db.from('product_variants').update({ stock: Number(variant.stock) + Number(item.quantity) }).eq('id', item.variant_id)
+    }
+  }
   res.json({ order: data })
 }))
 
@@ -562,6 +586,178 @@ app.post('/api/admin/uploads', asyncRoute(async (req, res) => {
   if (error) throw httpError(500, error.message)
   const { data: pub } = db.storage.from('product-images').getPublicUrl(path)
   res.status(201).json({ url: pub.publicUrl, path })
+}))
+
+// ---------------------------------------------------------------------------
+// Admin: orders, customers, inventory, reviews, settings
+// ---------------------------------------------------------------------------
+app.get('/api/admin/orders', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { q = '', status = 'all', page = '1', per_page = '20' } = req.query
+  const limit = Math.min(Math.max(parseInt(per_page, 10) || 20, 1), 50)
+  const currentPage = Math.max(parseInt(page, 10) || 1, 1)
+  let query = db.from('orders').select('id, order_number, email, phone, total, subtotal, shipping, status, created_at, shipping_address, order_items(id, product_name, size, color, quantity, unit_price, line_total)', { count: 'exact' })
+    .order('created_at', { ascending: false })
+  if (status !== 'all') query = query.eq('status', status)
+  if (q) {
+    const term = String(q).trim().replace(/[%,]/g, '')
+    query = query.or(`order_number.ilike.%${term}%,email.ilike.%${term}%`)
+  }
+  const start = (currentPage - 1) * limit
+  const { data, error, count } = await query.range(start, start + limit - 1)
+  if (error) throw httpError(500, error.message)
+  res.json({
+    orders: (data || []).map((o) => ({ ...o, items: o.order_items || [] })),
+    total: count || 0, page: currentPage, per_page: limit,
+    page_count: Math.max(Math.ceil((count || 0) / limit), 1)
+  })
+}))
+
+app.get('/api/admin/customers', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { q = '' } = req.query
+  let query = db.from('profiles').select('id, full_name, email, phone, is_admin, created_at').order('created_at', { ascending: false }).limit(200)
+  if (q) {
+    const term = String(q).trim().replace(/[%,]/g, '')
+    query = query.or(`email.ilike.%${term}%,full_name.ilike.%${term}%`)
+  }
+  const { data: profiles, error } = await query
+  if (error) throw httpError(500, error.message)
+  const { data: orders } = await db.from('orders').select('id, user_id, email, total, status, created_at, order_number').order('created_at', { ascending: false })
+  const byUser = new Map()
+  const byEmail = new Map()
+  for (const o of orders || []) {
+    const key = o.user_id || `email:${o.email}`
+    if (!byUser.has(key)) byUser.set(key, [])
+    byUser.get(key).push(o)
+    if (o.email) {
+      const e = String(o.email).toLowerCase()
+      if (!byEmail.has(e)) byEmail.set(e, [])
+      byEmail.get(e).push(o)
+    }
+  }
+  const customers = (profiles || []).map((p) => {
+    const own = byUser.get(p.id) || byEmail.get(String(p.email || '').toLowerCase()) || []
+    const spent = own.filter((o) => o.status !== 'cancelled').reduce((sum, o) => sum + Number(o.total), 0)
+    return {
+      ...p,
+      order_count: own.length,
+      spent: round(spent),
+      last_order: own[0] ? { order_number: own[0].order_number, created_at: own[0].created_at, total: own[0].total, status: own[0].status } : null,
+      orders: own.slice(0, 10).map((o) => ({ id: o.id, order_number: o.order_number, total: o.total, status: o.status, created_at: o.created_at }))
+    }
+  })
+  res.json({ customers })
+}))
+
+app.patch('/api/admin/customers/:id', asyncRoute(async (req, res) => {
+  const me = await requireAdmin(req)
+  const { is_admin: isAdmin } = req.body || {}
+  if (typeof isAdmin !== 'boolean') throw httpError(400, 'Nothing to update.')
+  if (req.params.id === me.id && !isAdmin) throw httpError(400, 'You cannot remove your own admin access.')
+  const { data, error } = await db.from('profiles').update({ is_admin: isAdmin }).eq('id', req.params.id).select('id, email, is_admin').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  if (!data) throw httpError(404, 'Customer not found.')
+  res.json({ customer: data })
+}))
+
+app.get('/api/admin/inventory', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { q = '', low = '0', page = '1', per_page = '25' } = req.query
+  const limit = Math.min(Math.max(parseInt(per_page, 10) || 25, 1), 50)
+  const currentPage = Math.max(parseInt(page, 10) || 1, 1)
+  let query = db.from('product_variants').select('id, sku, size, color, stock, products(name, slug, is_active)', { count: 'exact' }).order('stock', { ascending: true })
+  if (low === '1') query = query.lte('stock', 2)
+  if (q) {
+    const term = String(q).trim().replace(/[%,]/g, '')
+    query = query.or(`sku.ilike.%${term}%,size.ilike.%${term}%,color.ilike.%${term}%`)
+  }
+  const start = (currentPage - 1) * limit
+  const { data, error, count } = await query.range(start, start + limit - 1)
+  if (error) throw httpError(500, error.message)
+  res.json({
+    variants: (data || []).map((v) => ({ id: v.id, sku: v.sku, size: v.size, color: v.color, stock: v.stock, product_name: v.products?.name || '', product_slug: v.products?.slug || '', product_active: v.products?.is_active })),
+    total: count || 0, page: currentPage, per_page: limit,
+    page_count: Math.max(Math.ceil((count || 0) / limit), 1)
+  })
+}))
+
+app.patch('/api/admin/inventory/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const stock = parseInt(req.body?.stock, 10)
+  if (!Number.isFinite(stock) || stock < 0) throw httpError(400, 'Stock must be zero or more.')
+  const { data, error } = await db.from('product_variants').update({ stock }).eq('id', req.params.id).select('id, sku, stock').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  if (!data) throw httpError(404, 'Variant not found.')
+  res.json({ variant: data })
+}))
+
+app.get('/api/admin/reviews', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { filter = 'all' } = req.query
+  let query = db.from('reviews').select('id, rating, title, body, author_name, is_published, created_at, product_id, products(name, slug)').order('created_at', { ascending: false }).limit(100)
+  if (filter === 'pending') query = query.eq('is_published', false)
+  if (filter === 'published') query = query.eq('is_published', true)
+  const { data, error } = await query
+  if (error) throw httpError(500, error.message)
+  res.json({ reviews: (data || []).map((r) => ({ ...r, product_name: r.products?.name || '', product_slug: r.products?.slug || '' })) })
+}))
+
+app.patch('/api/admin/reviews/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const isPublished = Boolean(req.body?.is_published)
+  const { data, error } = await db.from('reviews').update({ is_published: isPublished }).eq('id', req.params.id).select('id, is_published').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  if (!data) throw httpError(404, 'Review not found.')
+  res.json({ review: data })
+}))
+
+app.delete('/api/admin/reviews/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { error } = await db.from('reviews').delete().eq('id', req.params.id)
+  if (error) throw httpError(500, error.message)
+  res.json({ deleted: true })
+}))
+
+app.get('/api/admin/settings', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  res.json({ settings: await storeSettings() })
+}))
+
+app.put('/api/admin/settings', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const body = req.body || {}
+  const patch = {}
+  if (body.store_name !== undefined) {
+    const name = String(body.store_name).trim()
+    if (!name) throw httpError(400, 'The store needs a name.')
+    patch.store_name = name.slice(0, 60)
+  }
+  if (body.logo_url !== undefined) patch.logo_url = body.logo_url ? String(body.logo_url) : null
+  if (body.shipping_fee !== undefined) {
+    const fee = Number(body.shipping_fee)
+    if (!(fee >= 0)) throw httpError(400, 'The shipping fee must be zero or more.')
+    patch.shipping_fee = fee
+  }
+  if (body.free_shipping_threshold !== undefined) {
+    const threshold = Number(body.free_shipping_threshold)
+    if (!(threshold >= 0)) throw httpError(400, 'The free shipping threshold must be zero or more.')
+    patch.free_shipping_threshold = threshold
+  }
+  if (body.discount_percent !== undefined) {
+    const pct = Number(body.discount_percent)
+    if (!(pct >= 0 && pct <= 90)) throw httpError(400, 'The discount must be between 0 and 90 percent.')
+    patch.discount_percent = pct
+  }
+  if (body.cod_enabled !== undefined) patch.cod_enabled = Boolean(body.cod_enabled)
+  if (body.card_enabled !== undefined) patch.card_enabled = Boolean(body.card_enabled)
+  if (body.announcement !== undefined) patch.announcement = String(body.announcement).slice(0, 120)
+  if (body.support_email !== undefined) patch.support_email = String(body.support_email).slice(0, 120)
+  if (!Object.keys(patch).length) throw httpError(400, 'Nothing to update.')
+  patch.updated_at = new Date().toISOString()
+  const { error } = await db.from('store_settings').update(patch).eq('id', 1)
+  if (error) throw httpError(500, error.message)
+  res.json({ settings: await storeSettings() })
 }))
 
 // ---------------------------------------------------------------------------

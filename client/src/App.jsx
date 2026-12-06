@@ -15,6 +15,11 @@ import NotFound from './pages/NotFound'
 import AdminLayout from './pages/admin/AdminLayout'
 import AdminOverview from './pages/admin/Overview'
 import AdminProducts from './pages/admin/Products'
+import AdminOrders from './pages/admin/Orders'
+import AdminInventory from './pages/admin/Inventory'
+import AdminCustomers from './pages/admin/Customers'
+import AdminReviews from './pages/admin/Reviews'
+import AdminSettings from './pages/admin/Settings'
 import { ProtectedRoute } from './components/ui'
 
 export default function App() {
@@ -22,7 +27,12 @@ export default function App() {
     <Routes>
       <Route path="admin" element={<AdminLayout />}>
         <Route index element={<AdminOverview />} />
+        <Route path="orders" element={<AdminOrders />} />
         <Route path="products" element={<AdminProducts />} />
+        <Route path="inventory" element={<AdminInventory />} />
+        <Route path="customers" element={<AdminCustomers />} />
+        <Route path="reviews" element={<AdminReviews />} />
+        <Route path="settings" element={<AdminSettings />} />
       </Route>
       <Route element={<Layout />}>
         <Route index element={<Home />} />
