@@ -8,6 +8,7 @@ const links = [
   { to: '/admin', label: 'Overview', end: true },
   { to: '/admin/orders', label: 'Orders' },
   { to: '/admin/products', label: 'Products' },
+  { to: '/admin/categories', label: 'Categories' },
   { to: '/admin/inventory', label: 'Inventory' },
   { to: '/admin/customers', label: 'Customers' },
   { to: '/admin/reviews', label: 'Reviews' },

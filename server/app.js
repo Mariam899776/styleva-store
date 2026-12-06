@@ -719,6 +719,83 @@ app.delete('/api/admin/reviews/:id', asyncRoute(async (req, res) => {
   res.json({ deleted: true })
 }))
 
+// ---------------------------------------------------------------------------
+// Admin: categories
+// ---------------------------------------------------------------------------
+const slugify = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+
+async function uniqueCategorySlug(base, skipId = null) {
+  const root = slugify(base) || 'category'
+  let slug = root
+  for (let i = 2; i < 50; i += 1) {
+    let q = db.from('categories').select('id').eq('slug', slug).limit(1)
+    if (skipId) q = q.neq('id', skipId)
+    const { data, error } = await q
+    if (error) throw httpError(500, error.message)
+    if (!data || data.length === 0) return slug
+    slug = `${root}-${i}`
+  }
+  return `${root}-${Date.now()}`
+}
+
+app.get('/api/admin/categories', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const [{ data: cats, error }, { data: prods, error: prodError }] = await Promise.all([
+    db.from('categories').select('id, name, slug, position, created_at').order('position', { ascending: true }).order('name'),
+    db.from('products').select('id, category_id')
+  ])
+  if (error) throw httpError(500, error.message)
+  if (prodError) throw httpError(500, prodError.message)
+  const counts = new Map()
+  for (const row of prods || []) counts.set(row.category_id, (counts.get(row.category_id) || 0) + 1)
+  res.json({
+    categories: (cats || []).map((c) => ({ ...c, product_count: counts.get(c.id) || 0 })),
+    uncategorised: counts.get(null) || 0
+  })
+}))
+
+app.post('/api/admin/categories', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const name = String(req.body?.name || '').trim()
+  if (name.length < 2) throw httpError(400, 'Give the category a name.')
+  const { data: last } = await db.from('categories').select('position').order('position', { ascending: false }).limit(1)
+  const position = ((last && last[0] && Number(last[0].position)) || 0) + 1
+  const slug = await uniqueCategorySlug(req.body?.slug || name)
+  const { data, error } = await db.from('categories')
+    .insert({ name: name.slice(0, 60), slug, position })
+    .select('id, name, slug, position').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  res.status(201).json({ category: { ...data, product_count: 0 } })
+}))
+
+app.patch('/api/admin/categories/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const body = req.body || {}
+  const patch = {}
+  if (body.name !== undefined) {
+    const name = String(body.name).trim()
+    if (name.length < 2) throw httpError(400, 'Give the category a name.')
+    patch.name = name.slice(0, 60)
+  }
+  if (body.slug !== undefined && String(body.slug).trim()) patch.slug = await uniqueCategorySlug(body.slug, req.params.id)
+  if (body.position !== undefined) patch.position = Math.max(parseInt(body.position, 10) || 0, 0)
+  if (!Object.keys(patch).length) throw httpError(400, 'Nothing to update.')
+  const { data, error } = await db.from('categories').update(patch).eq('id', req.params.id).select('id, name, slug, position').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  if (!data) throw httpError(404, 'Category not found.')
+  res.json({ category: data })
+}))
+
+app.delete('/api/admin/categories/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { count, error: countError } = await db.from('products').select('id', { count: 'exact', head: true }).eq('category_id', req.params.id)
+  if (countError) throw httpError(500, countError.message)
+  if (count) throw httpError(409, `${count} product${count === 1 ? '' : 's'} still sit in this category. Move them first.`)
+  const { error } = await db.from('categories').delete().eq('id', req.params.id)
+  if (error) throw httpError(500, error.message)
+  res.json({ deleted: true })
+}))
+
 app.get('/api/admin/settings', asyncRoute(async (req, res) => {
   await requireAdmin(req)
   res.json({ settings: await storeSettings() })

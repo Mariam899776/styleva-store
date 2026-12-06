@@ -46,6 +46,10 @@ export const adminApi = {
   reviews: (params = {}) => adminRequest(`/admin/reviews?${toQuery(params)}`),
   setReviewPublished: (id, isPublished) => adminRequest(`/admin/reviews/${id}`, { method: 'PATCH', body: { is_published: isPublished } }),
   deleteReview: (id) => adminRequest(`/admin/reviews/${id}`, { method: 'DELETE' }),
+  categories: () => adminRequest('/admin/categories'),
+  createCategory: (payload) => adminRequest('/admin/categories', { method: 'POST', body: payload }),
+  updateCategory: (id, payload) => adminRequest(`/admin/categories/${id}`, { method: 'PATCH', body: payload }),
+  deleteCategory: (id) => adminRequest(`/admin/categories/${id}`, { method: 'DELETE' }),
   settings: () => adminRequest('/admin/settings'),
   saveSettings: (payload) => adminRequest('/admin/settings', { method: 'PUT', body: payload })
 }

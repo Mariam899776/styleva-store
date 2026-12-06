@@ -15,6 +15,7 @@ import NotFound from './pages/NotFound'
 import AdminLayout from './pages/admin/AdminLayout'
 import AdminOverview from './pages/admin/Overview'
 import AdminProducts from './pages/admin/Products'
+import AdminCategories from './pages/admin/Categories'
 import AdminOrders from './pages/admin/Orders'
 import AdminInventory from './pages/admin/Inventory'
 import AdminCustomers from './pages/admin/Customers'
@@ -29,6 +30,7 @@ export default function App() {
         <Route index element={<AdminOverview />} />
         <Route path="orders" element={<AdminOrders />} />
         <Route path="products" element={<AdminProducts />} />
+        <Route path="categories" element={<AdminCategories />} />
         <Route path="inventory" element={<AdminInventory />} />
         <Route path="customers" element={<AdminCustomers />} />
         <Route path="reviews" element={<AdminReviews />} />
