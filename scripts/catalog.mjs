@@ -3,8 +3,8 @@ const px = (id) => `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jp
 
 const EDITORIAL = {
   women: [15032791, 18173595, 26448305, 37233404, 31042862, 33676561, 19052689, 33847264, 15221799, 31753672],
-  men: [27496864, 32601595, 4115035, 30257616, 5524436],
-  accessories: [36933384, 27849638, 19133986, 19419164]
+  men: [27496864, 32601595, 4575875, 30257616, 5524436],
+  accessories: [34996600, 35666033, 19133986, 9594667]
 }
 
 export const CATEGORIES = [
@@ -114,10 +114,10 @@ export const PRODUCTS = [
   { slug: 'cropped-cigarette-trousers', name: 'Cropped Cigarette Trousers', cat: 'women-trousers', price: 92, compare: null, img: 41426456, colors: [BEIGE, OLIVE], sizes: APPAREL, featured: false, fresh: true, sold: 160,
     desc: 'Cropped at the ankle with a slim, tapered leg. Made to show off a good shoe.',
     details: ['Cotton-stretch twill', 'Cropped, tapered leg', 'Machine wash cold'] },
-  { slug: 'wool-blazer', name: 'Wool Blazer', cat: 'women-jackets', price: 210, compare: 265, img: 19531049, colors: [NAVY, BLACK], sizes: APPAREL, featured: true, fresh: false, sold: 220,
+  { slug: 'wool-blazer', name: 'Wool Blazer', cat: 'women-jackets', price: 210, compare: 265, img: 7147604, colors: [NAVY, BLACK], sizes: APPAREL, featured: true, fresh: false, sold: 220,
     desc: 'A single-breasted blazer in Italian wool with a soft shoulder and a long, lean line.',
     details: ['80% wool, 20% polyamide', 'Half-lined, two-button front', 'Dry clean only'] },
-  { slug: 'cropped-leather-jacket', name: 'Cropped Leather Jacket', cat: 'women-jackets', price: 285, compare: null, img: 19583672, colors: [BLACK, BROWN], sizes: APPAREL, featured: true, fresh: true, sold: 130,
+  { slug: 'cropped-leather-jacket', name: 'Cropped Leather Jacket', cat: 'women-jackets', price: 285, compare: null, img: 13208880, colors: [BLACK, BROWN], sizes: APPAREL, featured: true, fresh: true, sold: 130,
     desc: 'Supple lamb leather, cropped at the waist, with an asymmetric zip and clean, minimal hardware.',
     details: ['100% lamb leather', 'Asymmetric zip, quilted lining', 'Specialist leather clean'] },
   { slug: 'structured-blazer', name: 'Structured Blazer', cat: 'women-jackets', price: 195, compare: null, img: 18951525, colors: [BEIGE, BLACK], sizes: APPAREL, featured: false, fresh: false, sold: 175,
@@ -138,7 +138,7 @@ export const PRODUCTS = [
   { slug: 'heavyweight-pocket-tee', name: 'Heavyweight Pocket Tee', cat: 'men-t-shirts', price: 42, compare: 52, img: 37704849, colors: [WHITE, OLIVE], sizes: APPAREL, featured: false, fresh: false, sold: 420,
     desc: 'A denser jersey with a chest pocket and a boxier body. Made to be worn on its own.',
     details: ['100% cotton, 260 gsm', 'Chest pocket, boxy fit', 'Machine wash cold'] },
-  { slug: 'relaxed-crew-tee', name: 'Relaxed Crew Tee', cat: 'men-t-shirts', price: 38, compare: null, img: 4115035, colors: [BLACK, CREAM], sizes: APPAREL, featured: false, fresh: true, sold: 260,
+  { slug: 'relaxed-crew-tee', name: 'Relaxed Crew Tee', cat: 'men-t-shirts', price: 38, compare: null, img: 4575875, colors: [BLACK, CREAM], sizes: APPAREL, featured: false, fresh: true, sold: 260,
     desc: 'A relaxed fit with a wider sleeve and a slightly longer body. The everyday tee.',
     details: ['100% combed cotton', 'Relaxed fit, longer body', 'Machine wash cold'] },
   { slug: 'oxford-shirt', name: 'Oxford Shirt', cat: 'men-shirts', price: 78, compare: null, img: 28710322, colors: [WHITE, LIGHTBLUE], sizes: APPAREL, featured: true, fresh: false, sold: 490,
@@ -168,7 +168,7 @@ export const PRODUCTS = [
   { slug: 'blue-cotton-blazer', name: 'Blue Cotton Blazer', cat: 'men-jackets', price: 148, compare: 178, img: 17961841, colors: [BLUE], sizes: APPAREL, featured: false, fresh: true, sold: 120,
     desc: 'A relaxed, unstructured blazer in brushed cotton twill, cut boxy with patch pockets and a soft shoulder.',
     details: ['100% brushed cotton twill', 'Unstructured, patch pockets', 'Machine wash cold, warm iron'] },
-  { slug: 'heavyweight-hoodie', name: 'Heavyweight Hoodie', cat: 'men-hoodies', price: 96, compare: null, img: 30910910, colors: [NAVY, GREY, BLACK], sizes: APPAREL, featured: true, fresh: true, sold: 380,
+  { slug: 'heavyweight-hoodie', name: 'Heavyweight Hoodie', cat: 'men-hoodies', price: 96, compare: null, img: 37468339, colors: [NAVY, GREY, BLACK], sizes: APPAREL, featured: true, fresh: true, sold: 380,
     desc: 'A dense loopback hoodie with a double-layer hood and a body that holds its shape.',
     details: ['100% cotton loopback, 420 gsm', 'Double-layer hood, kangaroo pocket', 'Machine wash cold'] },
   { slug: 'zip-through-hoodie', name: 'Zip-Through Hoodie', cat: 'men-hoodies', price: 104, compare: 128, img: 30257619, colors: [BLACK, OLIVE], sizes: APPAREL, featured: false, fresh: false, sold: 210,
@@ -186,13 +186,13 @@ export const PRODUCTS = [
   { slug: 'structured-handbag', name: 'Structured Handbag', cat: 'accessories-bags', price: 230, compare: null, img: 35666033, colors: [TAN, BLACK], sizes: ONE, featured: false, fresh: false, sold: 110,
     desc: 'A top-handle bag with a clean silhouette, gold-tone hardware and a detachable strap.',
     details: ['Full-grain leather', 'Detachable shoulder strap', 'Protective dust bag included'] },
-  { slug: 'leather-sneakers', name: 'Leather Sneakers', cat: 'accessories-shoes', price: 165, compare: null, img: 28953577, colors: [BLACK, WHITE], sizes: SHOES, featured: true, fresh: false, sold: 330,
+  { slug: 'leather-sneakers', name: 'Leather Sneakers', cat: 'accessories-shoes', price: 165, compare: null, img: 5768146, colors: [BLACK, WHITE], sizes: SHOES, featured: true, fresh: false, sold: 330,
     desc: 'A minimal low-top in soft leather with a cup sole and a cushioned insole.',
     details: ['Full-grain leather upper', 'Rubber cup sole', 'Made in Portugal'] },
-  { slug: 'court-trainers', name: 'Court Trainers', cat: 'accessories-shoes', price: 138, compare: 168, img: 15229823, colors: [WHITE, GREY], sizes: SHOES, featured: false, fresh: false, sold: 260,
+  { slug: 'court-trainers', name: 'Court Trainers', cat: 'accessories-shoes', price: 138, compare: 168, img: 29945182, colors: [WHITE, GREY], sizes: SHOES, featured: false, fresh: false, sold: 260,
     desc: 'A clean court trainer with a leather upper and a slim, low profile.',
     details: ['Leather and textile upper', 'Vulcanised rubber sole', 'Removable insole'] },
-  { slug: 'runner-sneakers', name: 'Runner Sneakers', cat: 'accessories-shoes', price: 152, compare: null, img: 29548615, colors: [WHITE, BLACK], sizes: SHOES, featured: false, fresh: true, sold: 200,
+  { slug: 'runner-sneakers', name: 'Runner Sneakers', cat: 'accessories-shoes', price: 152, compare: null, img: 14212621, colors: [WHITE, BLACK], sizes: SHOES, featured: false, fresh: true, sold: 200,
     desc: 'A lightweight runner with a knit upper and a foam midsole built for long days on your feet.',
     details: ['Recycled knit upper', 'Foam midsole, rubber outsole', 'Machine washable (cold)'] },
   { slug: 'leather-belt', name: 'Leather Belt', cat: 'accessories-belts', price: 78, compare: null, img: 35322147, colors: [BROWN, BLACK], sizes: BELTSIZES, featured: false, fresh: false, sold: 350,
