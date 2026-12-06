@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "installCommand": "npm install --no-audit --no-fund",
+  "buildCommand": "npm --prefix client install --no-audit --no-fund && npm --prefix client run build",
+  "outputDirectory": "client/dist",
+  "rewrites": [
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
+}
