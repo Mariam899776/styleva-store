@@ -12,7 +12,17 @@ const db = createClient(SUPABASE_URL, SERVICE_KEY || ANON_KEY, {
 
 const app = express()
 app.disable('x-powered-by')
-app.use(cors())
+
+// The client is built and served by this same app, so it needs no CORS at all.
+// ALLOWED_ORIGINS is only for a separate front-end origin, such as a dev server.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean)
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin) return cb(null, true)          // same origin, or a server to server call
+    return cb(null, allowedOrigins.includes(origin))
+  },
+  credentials: false
+}))
 app.use('/api/admin/uploads', express.json({ limit: '6mb' }))
 app.use(express.json({ limit: '200kb' }))
 
