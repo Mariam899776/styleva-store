@@ -52,6 +52,5 @@ out.push(...variantRows)
 out.push(...reviewRows)
 out.push('commit;')
 const text = out.join('\n') + '\n'
-fs.writeFileSync('/downloads/styleva-seed.sql', text)
 fs.writeFileSync('db/seed.sql', text)
 console.log('lines', out.length, 'variants', variantRows.length, 'reviews', reviewRows.length)
