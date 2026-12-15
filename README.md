@@ -79,6 +79,10 @@ Admin rights are the `profiles.is_admin` flag on a normal account. There is no s
 
 MIT
 
+## Architecture
+
+![Architecture](docs/architecture.png)
+
 ## How this was built
 
 I chose the idea, wrote the requirements and decided what shipped.
