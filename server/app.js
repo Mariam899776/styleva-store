@@ -34,6 +34,8 @@ function httpError(status, message) {
   return err
 }
 
+// The whole identity check. The token is sent by the browser and checked with Supabase,
+// so the server never trusts a user id that came from the page.
 async function currentUser(req) {
   const header = req.headers.authorization || ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : null
@@ -49,6 +51,8 @@ async function requireUser(req) {
   return user
 }
 
+// Admin is a flag on the user's own profile row, read from the database on every call,
+// so revoking it takes effect immediately and hiding a button in the UI is not enough.
 async function requireAdmin(req) {
   const user = await requireUser(req)
   const { data } = await db.from('profiles').select('is_admin').eq('id', user.id).maybeSingle()
@@ -358,6 +362,9 @@ app.put('/api/cart', asyncRoute(async (req, res) => {
 // ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
+// Placing an order. The prices are never taken from the request: place_order recalculates
+// every line from the product table and checks stock inside the database, so a tampered
+// cart cannot change what the customer is charged.
 app.post('/api/orders', asyncRoute(async (req, res) => {
   const user = await currentUser(req)
   const { email, phone, notes, shipping_address: address, items } = req.body || {}
