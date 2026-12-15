@@ -3,6 +3,7 @@
 A fashion store: React storefront, Express API and Postgres (Supabase).
 
 Live: https://styleva-orcin.vercel.app
+![The live site](docs/screenshot.jpg)
 
 ## The problem
 
