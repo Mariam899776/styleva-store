@@ -1,6 +1,8 @@
 const express = require('express')
 const cors = require('cors')
 const { createClient } = require('@supabase/supabase-js')
+const { toCents, fromCents, toDecimalString } = require('./money.js')
+const { likeTerm, summariseCustomers } = require('./util.js')
 
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -59,8 +61,6 @@ async function requireAdmin(req) {
   if (!data?.is_admin) throw httpError(403, 'Admin access required.')
   return user
 }
-
-const round = (n) => Math.round(Number(n) * 100) / 100
 
 const DEFAULT_SETTINGS = {
   id: 1, store_name: 'STYLEVA', logo_url: null, currency: 'USD', shipping_fee: 9,
@@ -162,9 +162,9 @@ app.get('/api/products', asyncRoute(async (req, res) => {
   const colors = color ? String(color).split(',').filter(Boolean) : null
   if (sizes) list = list.filter((p) => (p.product_variants || []).some((v) => sizes.includes(v.size) && v.stock > 0))
   if (colors) list = list.filter((p) => (p.product_variants || []).some((v) => colors.includes(v.color) && v.stock > 0))
-  if (min) list = list.filter((p) => Number(p.price) >= Number(min))
-  if (max) list = list.filter((p) => Number(p.price) <= Number(max))
-  if (sale) list = list.filter((p) => p.compare_at_price && Number(p.compare_at_price) > Number(p.price))
+  if (min) list = list.filter((p) => toCents(p.price) >= toCents(min))
+  if (max) list = list.filter((p) => toCents(p.price) <= toCents(max))
+  if (sale) list = list.filter((p) => p.compare_at_price && toCents(p.compare_at_price) > toCents(p.price))
   if (isNew) list = list.filter((p) => p.is_new)
 
   const facets = {
@@ -179,8 +179,8 @@ app.get('/api/products', asyncRoute(async (req, res) => {
   }
 
   const sorters = {
-    'price-asc': (a, b) => Number(a.price) - Number(b.price),
-    'price-desc': (a, b) => Number(b.price) - Number(a.price),
+    'price-asc': (a, b) => toCents(a.price) - toCents(b.price),
+    'price-desc': (a, b) => toCents(b.price) - toCents(a.price),
     newest: (a, b) => new Date(b.created_at) - new Date(a.created_at),
     popular: (a, b) => b.sold_count - a.sold_count,
     discount: (a, b) => {
@@ -272,7 +272,7 @@ async function priceItems(items) {
   if (error) throw httpError(500, error.message)
 
   const lines = []
-  let subtotal = 0
+  let subtotalCents = 0
   for (const item of items) {
     const variant = (variants || []).find((v) => v.id === item.variant_id)
     const quantity = Math.max(1, Math.min(parseInt(item.quantity, 10) || 1, 20))
@@ -283,8 +283,9 @@ async function priceItems(items) {
       throw httpError(409, `${variant.products.name} (${variant.size}) only has ${variant.stock} left.`)
     }
     const image = (variant.products.product_images || []).sort((a, b) => a.position - b.position)[0]?.url || null
-    const lineTotal = round(Number(variant.products.price) * quantity)
-    subtotal += lineTotal
+    const unitCents = toCents(variant.products.price)
+    const lineTotalCents = unitCents * quantity
+    subtotalCents += lineTotalCents
     lines.push({
       variant_id: variant.id,
       product_id: variant.products.id,
@@ -292,19 +293,23 @@ async function priceItems(items) {
       name: variant.products.name,
       size: variant.size,
       color: variant.color,
-      unit_price: Number(variant.products.price),
+      unit_price: fromCents(unitCents),
       quantity,
-      line_total: lineTotal,
+      line_total: fromCents(lineTotalCents),
       image,
       stock: variant.stock
     })
   }
-  subtotal = round(subtotal)
   const cfg = await storeSettings()
-  const threshold = Number(cfg.free_shipping_threshold) || 0
-  const fee = Number(cfg.shipping_fee) || 0
-  const shipping = threshold > 0 && subtotal >= threshold ? 0 : fee
-  return { lines, subtotal, shipping, total: round(subtotal + shipping) }
+  const thresholdCents = toCents(cfg.free_shipping_threshold) || 0
+  const feeCents = toCents(cfg.shipping_fee) || 0
+  const shippingCents = thresholdCents > 0 && subtotalCents >= thresholdCents ? 0 : feeCents
+  return {
+    lines,
+    subtotal: fromCents(subtotalCents),
+    shipping: fromCents(shippingCents),
+    total: fromCents(subtotalCents + shippingCents)
+  }
 }
 
 app.post('/api/cart/validate', asyncRoute(async (req, res) => {
@@ -434,21 +439,21 @@ app.get('/api/admin/summary', asyncRoute(async (req, res) => {
     db.from('products').select('name, slug, sold_count, price').order('sold_count', { ascending: false }).limit(5)
   ])
   const all = orders.data || []
-  const revenue = all.reduce((sum, o) => sum + Number(o.total), 0)
+  const revenueCents = all.reduce((sum, o) => sum + toCents(o.total), 0)
   const paid = all.filter((o) => o.status !== 'cancelled')
-  const revenueNet = paid.reduce((sum, o) => sum + Number(o.total), 0)
+  const revenueNetCents = paid.reduce((sum, o) => sum + toCents(o.total), 0)
   const days = []
   for (let i = 13; i >= 0; i -= 1) {
     const d = new Date(Date.now() - i * 86400000)
     const key = d.toISOString().slice(0, 10)
     const dayOrders = all.filter((o) => String(o.created_at).slice(0, 10) === key)
-    days.push({ date: key, orders: dayOrders.length, revenue: round(dayOrders.reduce((s2, o) => s2 + Number(o.total), 0)) })
+    days.push({ date: key, orders: dayOrders.length, revenue: fromCents(dayOrders.reduce((s2, o) => s2 + toCents(o.total), 0)) })
   }
   const statusCounts = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map((status) => ({ status, count: all.filter((o) => o.status === status).length }))
   res.json({
     orders: all.length,
-    revenue: round(revenueNet),
-    revenue_all: round(revenue),
+    revenue: fromCents(revenueNetCents),
+    revenue_all: fromCents(revenueCents),
     products: products.count || 0,
     customers: customers.count || 0,
     low_stock: lowStock.data || [],
@@ -486,7 +491,7 @@ app.post('/api/admin/products', asyncRoute(async (req, res) => {
   const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
   const { data, error } = await db.from('products').insert({
     slug, name, category_id, description: description || '',
-    price: Number(price), compare_at_price: compareAt ? Number(compareAt) : null
+    price: toDecimalString(toCents(price)), compare_at_price: compareAt ? toDecimalString(toCents(compareAt)) : null
   }).select('id, slug, name').maybeSingle()
   if (error) throw httpError(500, error.message)
   const urls = Array.isArray(images) ? images.map((u) => String(u)).filter(Boolean).slice(0, 8) : []
@@ -554,7 +559,7 @@ app.patch('/api/admin/products/:id', asyncRoute(async (req, res) => {
     if (!(price > 0)) throw httpError(400, 'The price must be above zero.')
     patch.price = price
   }
-  if (body.compare_at_price !== undefined) patch.compare_at_price = body.compare_at_price ? Number(body.compare_at_price) : null
+  if (body.compare_at_price !== undefined) patch.compare_at_price = body.compare_at_price ? toDecimalString(toCents(body.compare_at_price)) : null
   if (body.description !== undefined) patch.description = String(body.description).slice(0, 4000)
   if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active)
   if (body.is_featured !== undefined) patch.is_featured = Boolean(body.is_featured)
@@ -617,8 +622,8 @@ app.get('/api/admin/orders', asyncRoute(async (req, res) => {
     .order('created_at', { ascending: false })
   if (status !== 'all') query = query.eq('status', status)
   if (q) {
-    const term = String(q).trim().replace(/[%,]/g, '')
-    query = query.or(`order_number.ilike.%${term}%,email.ilike.%${term}%`)
+    const term = likeTerm(q)
+    if (term) query = query.or(`order_number.ilike.%${term}%,email.ilike.%${term}%`)
   }
   const start = (currentPage - 1) * limit
   const { data, error, count } = await query.range(start, start + limit - 1)
@@ -635,36 +640,31 @@ app.get('/api/admin/customers', asyncRoute(async (req, res) => {
   const { q = '' } = req.query
   let query = db.from('profiles').select('id, full_name, email, phone, is_admin, created_at').order('created_at', { ascending: false }).limit(200)
   if (q) {
-    const term = String(q).trim().replace(/[%,]/g, '')
-    query = query.or(`email.ilike.%${term}%,full_name.ilike.%${term}%`)
+    const term = likeTerm(q)
+    if (term) query = query.or(`email.ilike.%${term}%,full_name.ilike.%${term}%`)
   }
   const { data: profiles, error } = await query
   if (error) throw httpError(500, error.message)
-  const { data: orders } = await db.from('orders').select('id, user_id, email, total, status, created_at, order_number').order('created_at', { ascending: false })
-  const byUser = new Map()
-  const byEmail = new Map()
-  for (const o of orders || []) {
-    const key = o.user_id || `email:${o.email}`
-    if (!byUser.has(key)) byUser.set(key, [])
-    byUser.get(key).push(o)
-    if (o.email) {
-      const e = String(o.email).toLowerCase()
-      if (!byEmail.has(e)) byEmail.set(e, [])
-      byEmail.get(e).push(o)
-    }
-  }
-  const customers = (profiles || []).map((p) => {
-    const own = byUser.get(p.id) || byEmail.get(String(p.email || '').toLowerCase()) || []
-    const spent = own.filter((o) => o.status !== 'cancelled').reduce((sum, o) => sum + Number(o.total), 0)
-    return {
-      ...p,
-      order_count: own.length,
-      spent: round(spent),
-      last_order: own[0] ? { order_number: own[0].order_number, created_at: own[0].created_at, total: own[0].total, status: own[0].status } : null,
-      orders: own.slice(0, 10).map((o) => ({ id: o.id, order_number: o.order_number, total: o.total, status: o.status, created_at: o.created_at }))
-    }
+  const list = profiles || []
+  // Only the orders of the customers on this page are read. Adding up every customer's
+  // total used to mean reading the whole orders table, which grew with the shop and
+  // silently stopped at the row cap.
+  const ids = list.map((p) => p.id).filter(Boolean)
+  const emails = [...new Set(list.map((p) => String(p.email || '').toLowerCase()).filter(Boolean))]
+  const cols = 'id, user_id, email, total, status, created_at, order_number'
+  const [own, guest] = await Promise.all([
+    ids.length ? db.from('orders').select(cols).in('user_id', ids) : Promise.resolve({ data: [] }),
+    emails.length ? db.from('orders').select(cols).in('email', emails) : Promise.resolve({ data: [] })
+  ])
+  if (own.error) throw httpError(500, own.error.message)
+  if (guest.error) throw httpError(500, guest.error.message)
+  const seen = new Set()
+  const orders = [...(own.data || []), ...(guest.data || [])].filter((o) => {
+    if (seen.has(o.id)) return false
+    seen.add(o.id)
+    return true
   })
-  res.json({ customers })
+  res.json({ customers: summariseCustomers(list, orders) })
 }))
 
 app.patch('/api/admin/customers/:id', asyncRoute(async (req, res) => {
@@ -686,8 +686,8 @@ app.get('/api/admin/inventory', asyncRoute(async (req, res) => {
   let query = db.from('product_variants').select('id, sku, size, color, stock, products(name, slug, is_active)', { count: 'exact' }).order('stock', { ascending: true })
   if (low === '1') query = query.lte('stock', 2)
   if (q) {
-    const term = String(q).trim().replace(/[%,]/g, '')
-    query = query.or(`sku.ilike.%${term}%,size.ilike.%${term}%,color.ilike.%${term}%`)
+    const term = likeTerm(q)
+    if (term) query = query.or(`sku.ilike.%${term}%,size.ilike.%${term}%,color.ilike.%${term}%`)
   }
   const start = (currentPage - 1) * limit
   const { data, error, count } = await query.range(start, start + limit - 1)
