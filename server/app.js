@@ -890,11 +890,17 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))
 
 app.use((err, req, res, next) => {
   // A body that is not valid JSON is the caller's mistake, not a server fault.
-  if (err instanceof SyntaxError || err.type === 'entity.parse.failed') {
+  // body-parser marks it with status 400 and type entity.parse.failed; check the type
+  // string too, because the class identity can differ across module copies.
+  if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
     return res.status(400).json({ error: 'That request body is not valid JSON.' })
   }
   if (err.type === 'entity.too.large') {
     return res.status(413).json({ error: 'That request is too large.' })
+  }
+  const parseStatus = err.status || err.statusCode
+  if (parseStatus === 400) {
+    return res.status(400).json({ error: 'That request could not be read.' })
   }
   const status = err.status || 500
   if (status >= 500) console.error(err)
