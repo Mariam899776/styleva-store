@@ -588,8 +588,19 @@ app.patch('/api/admin/products/:id', asyncRoute(async (req, res) => {
   if (body.is_featured !== undefined) patch.is_featured = Boolean(body.is_featured)
   if (body.is_new !== undefined) patch.is_new = Boolean(body.is_new)
   if (!Object.keys(patch).length && !Array.isArray(body.images)) throw httpError(400, 'Nothing to update.')
-  const { data, error } = await db.from('products').update(patch).eq('id', req.params.id).select('id, slug, name').maybeSingle()
-  if (error) throw httpError(500, error.message)
+  // Images on their own are a valid update, so the product row is only touched when there
+  // is something to change on it. An empty update made Supabase return no row and the API
+  // answered "Product not found" for a product that exists.
+  let data
+  if (Object.keys(patch).length) {
+    const { data: updated, error } = await db.from('products').update(patch).eq('id', req.params.id).select('id, slug, name').maybeSingle()
+    if (error) throw httpError(500, error.message)
+    data = updated
+  } else {
+    const { data: existing, error } = await db.from('products').select('id, slug, name').eq('id', req.params.id).maybeSingle()
+    if (error) throw httpError(500, error.message)
+    data = existing
+  }
   if (!data) throw httpError(404, 'Product not found.')
   if (Array.isArray(body.images)) {
     const urls = body.images.map((u) => String(u)).filter(Boolean).slice(0, 8)
