@@ -30,6 +30,24 @@ app.use(express.json({ limit: '200kb' }))
 
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
 
+
+// A small in-memory limiter for the public write endpoints. It is per instance, so it
+// is a speed bump rather than a wall: enough to stop a script hammering the order and
+// newsletter routes, which is what was missing.
+const buckets = new Map()
+function publicLimiter(name, max, windowMs) {
+  return (req, res, next) => {
+    const key = name + ':' + (req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim()
+    const now = Date.now()
+    const hits = (buckets.get(key) || []).filter((t) => now - t < windowMs)
+    hits.push(now)
+    buckets.set(key, hits)
+    if (buckets.size > 5000) buckets.clear()
+    if (hits.length > max) return res.status(429).json({ error: 'Too many requests. Please wait a moment and try again.' })
+    return next()
+  }
+}
+
 function httpError(status, message) {
   const err = new Error(message)
   err.status = status
@@ -375,7 +393,7 @@ app.put('/api/cart', asyncRoute(async (req, res) => {
 // Placing an order. The prices are never taken from the request: place_order recalculates
 // every line from the product table and checks stock inside the database, so a tampered
 // cart cannot change what the customer is charged.
-app.post('/api/orders', asyncRoute(async (req, res) => {
+app.post('/api/orders', publicLimiter('orders', 20, 10 * 60 * 1000), asyncRoute(async (req, res) => {
   const user = await currentUser(req)
   const { email, phone, notes, shipping_address: address, items } = req.body || {}
 
@@ -421,7 +439,7 @@ app.get('/api/orders/:number', asyncRoute(async (req, res) => {
 // ---------------------------------------------------------------------------
 // Newsletter
 // ---------------------------------------------------------------------------
-app.post('/api/newsletter', asyncRoute(async (req, res) => {
+app.post('/api/newsletter', publicLimiter('newsletter', 5, 60 * 60 * 1000), asyncRoute(async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase()
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw httpError(400, 'Enter a valid email address.')
   const { error } = await db.from('newsletter_subscribers').insert({ email })

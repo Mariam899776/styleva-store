@@ -91,3 +91,11 @@ An AI assistant wrote a large part of the code with me, including most of the fi
 I reviewed every file, ran the app and the tests, and fixed what broke.
 When something did not match what I wanted, I changed it or had it redone.
 The limits above are things I ran into while testing, not guesses.
+
+## Image credits
+
+Product photography comes from [Pexels](https://www.pexels.com/license/) (free to use, no
+attribution required). The files are downloaded and re-encoded at 800x800 into
+`client/public/images/products/` and served from this repository, so the store never depends
+on a third-party image host staying up. Each product's source photo id is the number in its
+original Pexels URL.
