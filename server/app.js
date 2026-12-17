@@ -275,7 +275,12 @@ async function priceItems(items) {
   let subtotalCents = 0
   for (const item of items) {
     const variant = (variants || []).find((v) => v.id === item.variant_id)
-    const quantity = Math.max(1, Math.min(parseInt(item.quantity, 10) || 1, 20))
+    // A quantity that is not a whole number between 1 and 20 is a bad request, not
+    // something to quietly rewrite: clamping it hid a 0 and a -2 and still created an order.
+    const quantity = Number(item.quantity)
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+      throw httpError(400, 'Each item needs a whole quantity between 1 and 20.')
+    }
     if (!variant || !variant.products || !variant.products.is_active) {
       throw httpError(409, 'One of the pieces in your bag is no longer available. Please remove it and try again.')
     }
@@ -855,12 +860,47 @@ app.put('/api/admin/settings', asyncRoute(async (req, res) => {
 }))
 
 // ---------------------------------------------------------------------------
+// Cleanup: removing a test or duplicate order, or a spam account. Admin only.
+// ---------------------------------------------------------------------------
+app.delete('/api/admin/orders/:id', asyncRoute(async (req, res) => {
+  await requireAdmin(req)
+  const { error: itemsError } = await db.from('order_items').delete().eq('order_id', req.params.id)
+  if (itemsError) throw httpError(500, itemsError.message)
+  const { data, error } = await db.from('orders').delete().eq('id', req.params.id).select('id, order_number').maybeSingle()
+  if (error) throw httpError(500, error.message)
+  if (!data) throw httpError(404, 'Order not found.')
+  res.json({ deleted: data })
+}))
+
+app.delete('/api/admin/customers/:id', asyncRoute(async (req, res) => {
+  const me = await requireAdmin(req)
+  if (req.params.id === me.id) throw httpError(400, 'You cannot delete your own account here.')
+  const { data: profile } = await db.from('profiles').select('id, is_admin').eq('id', req.params.id).maybeSingle()
+  if (!profile) throw httpError(404, 'Customer not found.')
+  if (profile.is_admin) throw httpError(400, 'Admin accounts cannot be deleted from the store.')
+  // Order history is kept for the books; it is detached from the person instead.
+  await db.from('orders').update({ user_id: null, email: 'deleted@invalid' }).eq('user_id', req.params.id)
+  const { error } = await db.from('profiles').delete().eq('id', req.params.id)
+  if (error) throw httpError(500, error.message)
+  res.json({ deleted: req.params.id })
+}))
+
+// ---------------------------------------------------------------------------
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }))
 
 app.use((err, req, res, next) => {
+  // A body that is not valid JSON is the caller's mistake, not a server fault.
+  if (err instanceof SyntaxError || err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'That request body is not valid JSON.' })
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'That request is too large.' })
+  }
   const status = err.status || 500
   if (status >= 500) console.error(err)
-  res.status(status).json({ error: err.message || 'Something went wrong.' })
+  // Only messages we raised ourselves reach the caller; anything else stays generic.
+  const message = err.status ? err.message : 'Something went wrong on our side.'
+  return res.status(status).json({ error: message })
 })
 
 module.exports = app
